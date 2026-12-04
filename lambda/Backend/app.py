@@ -26,3 +26,5 @@ def lambda_handler(event, context):
         'headers': {'Content-Type': 'application/json'},
         'body': json.dumps({'uploadUrl': upload_url})
     } 
+
+# Generate a temporary 5-minute upload URL for S3
