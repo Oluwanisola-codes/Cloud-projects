@@ -1,37 +1,28 @@
+import json
+import boto3
 
-from fastapi import FastAPI, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
+s3 = boto3.client('s3')
+BUCKET_NAME = 'your-s3-bucket-name'  # Replace with your actual S3 bucket name
 
-app = FastAPI()
+def lambda_handler(event, context):
+    # Get filename and file type from the frontend request
+    params = event.get('queryStringParameters') or {}
+    filename = params.get('filename', 'uploaded-image.png')
+    file_type = params.get('fileType', 'image/png')
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
-
-@app.get("/")
-def home():
-    return {"message": "Document Processing API is running"}
-
-@app.post("/upload")
-async def upload_document(document: UploadFile = File(...)):
-
-    allowed_types = [
-        "application/pdf",
-        "text/plain",
-        "text/csv"
-    ]
-
-    if document.content_type not in allowed_types:
-        return {"message": "Unsupported file type"}
-
-    contents = await document.read()
+    # Generate a temporary 5-minute upload URL for S3
+    upload_url = s3.generate_presigned_url(
+        'put_object',
+        Params={
+            'Bucket': BUCKET_NAME,
+            'Key': f'images/{filename}',
+            'ContentType': file_type
+        },
+        ExpiresIn=300
+    )
 
     return {
-        "message": "Document received successfully!",
-        "filename": document.filename,
-        "size": len(contents),
-        "content_type": document.content_type
+        'statusCode': 200,
+        'headers': {'Content-Type': 'application/json'},
+        'body': json.dumps({'uploadUrl': upload_url})
     }
