@@ -1,21 +1,21 @@
+import os
+from typing import Any
+import boto3
 from fastapi import FastAPI, UploadFile, File
-from fastapi.middleware.cors import CORSMiddleware
+from mangum import Mangum
 
 app = FastAPI()
 
-app.add_middleware(
-    CORSMiddleware,
-    allow_origins=["*"],
-    allow_methods=["*"],
-    allow_headers=["*"],
-)
+# Connect to AWS S3 (reads your bucket name from Lambda's settings)
+s3 = boto3.client("s3")
+BUCKET_NAME = os.environ.get("BUCKET_NAME", "your-s3-bucket-name")
 
 @app.get("/")
-def home():
+def home() -> dict[str, str]:
     return {"message": "Document Processing API is running"}
 
 @app.post("/upload")
-async def upload_document(document: UploadFile = File(...)):
+async def upload_document(document: UploadFile = File(...)) -> dict[str, Any]:
     allowed_types = [
         "application/pdf",
         "text/plain",
@@ -27,9 +27,20 @@ async def upload_document(document: UploadFile = File(...)):
 
     contents = await document.read()
 
+    # Save the uploaded file directly into your S3 bucket
+    s3.put_object(
+        Bucket=BUCKET_NAME,
+        Key=f"uploads/{document.filename}",
+        Body=contents,
+        ContentType=document.content_type
+    )
+
     return {
-        "message": "Document received successfully!",
+        "message": "Document uploaded to S3 successfully!",
         "filename": document.filename,
         "size": len(contents),
         "content_type": document.content_type
     }
+
+# Translates AWS Lambda requests so FastAPI can read them
+handler = Mangum(app)
