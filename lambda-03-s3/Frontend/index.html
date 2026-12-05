@@ -1,0 +1,24 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Company Document Portal</title>
+  <link rel="stylesheet" href="style.css" />
+</head>
+<body>
+  <div class="card">
+    <h1>Document Upload Portal</h1>
+    <p>Upload a PDF, TXT, or CSV document to process.</p>
+
+    <form id="uploadForm">
+      <input type="file" id="documentInput" accept=".pdf,.txt,.csv" required />
+      <button type="submit" id="uploadBtn">Upload Document</button>
+    </form>
+
+    <div id="statusMessage"></div>
+  </div>
+
+  <script src="script.js"></script>
+</body>
+</html>
