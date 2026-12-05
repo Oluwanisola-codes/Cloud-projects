@@ -6,9 +6,9 @@ from mangum import Mangum
 
 app = FastAPI()
 
-# Connect to AWS S3 (reads your bucket name from Lambda's settings)
+# Connect to AWS S3 (reads your lowercase bucket_name from Lambda's settings)
 s3 = boto3.client("s3")
-BUCKET_NAME = os.environ.get("BUCKET_NAME", "your-s3-bucket-name")
+bucket_name = os.environ.get("bucket_name", "lambda-03-s3-bucket")
 
 @app.get("/")
 def home() -> dict[str, str]:
@@ -29,7 +29,7 @@ async def upload_document(document: UploadFile = File(...)) -> dict[str, Any]:
 
     # Save the uploaded file directly into your S3 bucket
     s3.put_object(
-        Bucket=BUCKET_NAME,
+        Bucket=bucket_name,,
         Key=f"uploads/{document.filename}",
         Body=contents,
         ContentType=document.content_type

@@ -1,0 +1,52 @@
+# Document Upload Portal (AWS S3 + Lambda)
+
+A simple web app where users can upload documents (`.pdf`, `.txt`, `.csv`) and have them automatically saved into an Amazon S3 bucket using AWS Lambda.
+
+## Demo
+<video controls src="Demo.mp4" title="Demo"></video>
+
+---
+
+## How It Works
+
+```text
+User Browser (HTML/CSS/JS) ──▶ AWS Lambda (Python + Boto3) ──▶ Amazon S3 Bucket
+```
+
+1. **Frontend (`frontend/`):** A clean upload form built with HTML, CSS, and JavaScript. When a user selects a file and hits upload, JavaScript sends the file over to my Lambda Function URL using `fetch()`.
+2. **Backend (`backend/`):** A Python function running on AWS Lambda that catches the incoming file, decodes it, and uses `boto3` to save it into an `uploads/` folder inside my S3 bucket.
+3. **Storage & Security:** The S3 bucket stays completely private, and Lambda accesses it securely through an IAM execution role and environment variables.
+
+---
+
+## Project Structure
+
+```text
+lambda-03-s3/
+├── frontend/
+│   ├── index.html
+│   ├── style.css
+│   └── script.js
+├── backend/
+│   └── lambda_function.py
+└── infrastructure/
+    └── README.md
+```
+
+---
+
+## Tools Used
+
+* **Frontend:** HTML, CSS, JavaScript
+* **Backend:** Python, Boto3
+* **AWS:** Lambda (Function URLs), S3, IAM, CloudWatch
+* **Workflow:** Git, GitHub (feature branching & pull requests), VS Code
+
+---
+
+## What I Did & Key Takeaways
+
+* **Worked with a team-style Git workflow:** Cloned the repo, created a separate feature branch (`feature/s3-upload`) instead of editing `main` directly, and kept frontend, backend, and infrastructure files organized.
+* **Adapted the backend for serverless:** Started with a FastAPI setup meant for local servers, ran into Windows-to-Linux dependency packaging issues when zipping for Lambda, and pivoted to native Python + `boto3`—which turned out cleaner, faster, and required zero external dependencies.
+* **Connected the full pipeline:** Configured IAM permissions so Lambda could write to S3, used environment variables for the bucket name, and set up CORS on the Lambda Function URL so the browser could communicate with AWS.
+* **Debugged real cloud issues:** Used browser DevTools and CloudWatch Logs to track down and fix `502` runtime errors, CORS blocks, and endpoint routing until files landed cleanly in S3.
