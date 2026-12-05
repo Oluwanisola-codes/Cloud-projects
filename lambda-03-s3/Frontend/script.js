@@ -1,5 +1,5 @@
 // Replace this URL later with your AWS Lambda Function URL
-const API_URL = "http://127.0.0";
+const API_URL = "https://krnfeeisstpp7f5wkvru7uil4y0phhbt.lambda-url.us-east-1.on.aws/";
 
 const uploadForm = document.getElementById("uploadForm");
 const documentInput = document.getElementById("documentInput");
