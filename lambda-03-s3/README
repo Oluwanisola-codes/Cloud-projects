@@ -50,3 +50,4 @@ lambda-03-s3/
 * **Adapted the backend for serverless:** Started with a FastAPI setup meant for local servers, ran into Windows-to-Linux dependency packaging issues when zipping for Lambda, and pivoted to native Python + `boto3`—which turned out cleaner, faster, and required zero external dependencies.
 * **Connected the full pipeline:** Configured IAM permissions so Lambda could write to S3, used environment variables for the bucket name, and set up CORS on the Lambda Function URL so the browser could communicate with AWS.
 * **Debugged real cloud issues:** Used browser DevTools and CloudWatch Logs to track down and fix `502` runtime errors, CORS blocks, and endpoint routing until files landed cleanly in S3.
+.
