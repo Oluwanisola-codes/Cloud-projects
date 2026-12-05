@@ -1,4 +1,3 @@
-// Replace this URL later with your AWS Lambda Function URL
 const API_URL = "https://krnfeeisstpp7f5wkvru7uil4y0phhbt.lambda-url.us-east-1.on.aws/";
 
 const uploadForm = document.getElementById("uploadForm");
@@ -13,13 +12,12 @@ uploadForm.addEventListener("submit", async (event) => {
 
   statusMessage.textContent = "Uploading...";
 
-  const formData = new FormData();
-  formData.append("document", file);
-
   try {
-    const response = await fetch(API_URL, {
+    const uploadUrl = `${API_URL}?filename=${encodeURIComponent(file.name)}&contentType=${encodeURIComponent(file.type)}`;
+    const response = await fetch(uploadUrl, {
       method: "POST",
-      body: formData
+      headers: { "Content-Type": file.type },
+      body: file
     });
 
     const data = await response.json();
