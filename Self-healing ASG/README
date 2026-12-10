@@ -1,0 +1,99 @@
+# Self-Healing Web Tier on AWS: ALB + EC2 Auto Scaling
+
+A hands-on lab for **Elastic Load Balancing** and **EC2 Auto Scaling**, built as part of my cloud engineering fundamentals. The goal was a web tier that survives instance failure and adjusts its size to demand.
+
+> **Status:** Partially completed. The infrastructure was built and the self-healing loop was observed, but the web server never came up healthy. This README documents what I built, what broke, how I diagnosed it, and what is still unresolved.
+
+
+
+| Component | Configuration |
+|---|---|
+| Region | us-east-1 |
+| Launch template | Amazon Linux 2023, key pair, instance security group, user data installing nginx |
+| Instance type | t3.micro (planned), t2.micro (after hitting quota limit) |
+| ALB | Internet-facing, 2 AZs, listener on port 80 |
+| Target group | Health check path `/`, success code 200 |
+| ASG | Planned: min 2 / desired 2 / max 4, across 2 AZs |
+| Scaling policy | Target tracking, average CPU at 50% |
+| Health checks | ELB health checks enabled, 180s grace period |
+| Notifications | SNS topic emailing Auto Scaling events |
+
+### Security group design
+- **ALB SG:** allows port 80 from anywhere.
+- **Instance SG:** allows port 80 **only from the ALB SG** (not from the internet).
+
+## Concepts this lab covered
+
+- **ALB** works per request (listener, rules, target group, health check). The **ASG** works on fleet size over minutes. The ALB *detects* a bad instance, the ASG *repairs* it, and **ELB health checks on the ASG** link the two.
+- **Launch template** = blueprint. The ASG creates instances from it, so a broken template produces broken instances forever.
+- **Scale out / scale in** (horizontal) vs. scale up / down (vertical). Scale-in is deliberately slower than scale-out to avoid flapping.
+- **Deregistration delay (draining):** a terminating target stops receiving new requests but finishes in-flight ones.
+- **Health check grace period:** gives new instances time to boot before being judged.
+
+## What happened (incident log)
+
+### 1. Launch failure: account vCPU quota
+SNS emailed `EC2_INSTANCE_LAUNCH_ERROR` within minutes of creating the ASG.
+- **Cause:** new account had a limit of **1 vCPU** for the Standard instance family. A t3.micro uses 2 vCPUs, and the lab needs at least 2 instances.
+- **Actions:** requested an increase to 8 vCPUs. It was denied with an invitation to appeal with a detailed use case. I switched to t2.micro (1 vCPU) and a 1-instance configuration to continue.
+- **Lesson:** quotas are a real constraint on teams. Check Service Quotas *before* designing capacity.
+
+### 2. Instances launching and terminating in a loop
+The ASG repeatedly launched, health-checked, terminated, and replaced instances.
+- **Cause:** every instance failed its health check, and with ELB health checks enabled the ASG replaced each one. Replacements came from the same launch template, so they failed the same way.
+- **Lesson:** the ASG repairs *instances*, not *blueprints*. A defect in the template means a permanent loop. I also saw targets in **draining** state, which was the normal shutdown sequence, not a failure.
+
+### 3. Could not SSH into the instance
+- **Cause:** my instance security group allowed only port 80 from the ALB SG. The EC2 launch wizard normally creates a group with SSH open, so I had never needed to add port 22 before.
+- **Fix:** added an SSH rule scoped to EC2 Instance Connect's range (not `0.0.0.0/0`).
+- **Lesson:** a hand-built, locked-down security group needs every rule added deliberately.
+
+### 4. Suspended `ReplaceUnhealthy` and the ASG stopped replacing instances
+I suspended the process to debug, then terminated the instance. No replacement launched.
+- **Cause:** with `ReplaceUnhealthy` suspended, the ASG does not replace instances, including ones I terminated manually. It resumed replacing after I turned the process back on.
+- **Lesson:** suspending a process is a debugging tool, and I must remember to resume it.
+
+### 5. nginx never installed (UNRESOLVED)
+From the instance, `dnf install -y nginx` failed with "Failed to download metadata" for the Amazon Linux repositories, followed by "No match for argument: nginx".
+
+**What I ruled out:**
+- DNS: `/etc/resolv.conf` pointed at the VPC resolver and `aws.amazon.com` resolved.
+- Inbound access: SSH via Instance Connect worked once port 22 was allowed.
+- Public IPv4: the instance had one.
+
+**What I did not confirm:**
+- The `dnf` output I captured followed a manual interrupt (Ctrl+C), so it is not conclusive on its own.
+- I did not complete the outbound `curl` test or inspect the security group's outbound rules, the subnet route table, or the network ACL.
+
+**Next steps when I retry:**
+1. Confirm the instance SG allows outbound traffic to `0.0.0.0/0`.
+2. Confirm the subnet route table has `0.0.0.0/0 -> igw-...`.
+3. Check the network ACL.
+4. Run `curl -4 -sI https://aws.amazon.com` and `sudo dnf install -y nginx` by hand, letting it finish, *before* trusting the user data.
+5. Check whether the network was not ready at boot when user data ran.
+
+## Experiments planned but not run
+
+These need working instances and more than 1 vCPU. Predictions are written in advance so I can compare them against results later.
+
+| # | Experiment | My prediction | Actual result |
+|---|---|---|---|
+| 1 | Refresh the ALB URL repeatedly | Page alternates between instance IDs and AZs | _not run_ |
+| 2 | Terminate one instance | ASG notices count < desired and launches a replacement within minutes | _not run_ |
+| 3 | Stop nginx on one instance | ALB marks it unhealthy and stops routing to it. ASG (ELB checks on) terminates and replaces it | _not run_ |
+| 4 | Generate CPU load with `stress-ng` | Scale out when average CPU stays above 50%. Scale in later and more slowly | _not run_ |
+
+## What I would improve
+
+- **HTTPS** on the ALB with an ACM certificate.
+- **Private subnets** for instances, with a NAT gateway for outbound access, instead of public IPs.
+- **Session Manager** instead of SSH keys and port 22.
+- **CloudWatch alarms and dashboards**, plus alarms for max-capacity reached.
+- **Billing budget and alarm** (should be set up before any lab).
+- **Infrastructure as code** (Terraform or CloudFormation) so the whole stack is reproducible and the template defect is caught in review.
+- A **launch template check** (test the user data on a single instance before attaching it to an ASG).
+
+## Cleanup
+
+Resources deleted in this order to avoid ongoing charges: Auto Scaling group, then ALB, then target group.
+
